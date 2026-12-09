@@ -4,12 +4,14 @@ import me.amirkazemzade.netwidget.data.models.responses.CaptchaResponse
 import me.amirkazemzade.netwidget.data.models.responses.PackagesResponse
 import me.amirkazemzade.netwidget.data.models.responses.PackagesResponseItem
 import me.amirkazemzade.netwidget.data.models.responses.RemainedResponse
+import me.amirkazemzade.netwidget.data.models.responses.SubscriptionProfileResponse
 import me.amirkazemzade.netwidget.domain.models.CaptchaBase64
 import me.amirkazemzade.netwidget.domain.models.Cookie
 import me.amirkazemzade.netwidget.domain.models.InternetPackage
 import me.amirkazemzade.netwidget.domain.models.Remained
 import me.amirkazemzade.netwidget.domain.models.RialPrice
 import me.amirkazemzade.netwidget.domain.models.Traffic
+import kotlin.math.roundToLong
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
@@ -50,6 +52,22 @@ fun RemainedResponse.toRemained() = Remained(
     traffic = internetUsed.toTraffic(unit = internetUsedUnit),
     percentage = internetPercent.first().toFloat()/100,
 )
+
+fun SubscriptionProfileResponse.toRemained(): Remained {
+    val pkgs = data?.internetPackages
+        ?: throw IllegalStateException("Missing internet_packages in subscription profile")
+    val remainedMb = (pkgs.totalInternetValue ?: pkgs.internetValue ?: 0.0).coerceAtLeast(0.0)
+    val percentage = when {
+        pkgs.internetPercentage != null -> (pkgs.internetPercentage / 100.0).toFloat()
+        (pkgs.wholeInternetValue ?: 0.0) > 0.0 -> (remainedMb / pkgs.wholeInternetValue!!).toFloat()
+        else -> 0f
+    }.coerceIn(0f, 1f)
+
+    return Remained(
+        traffic = Traffic(amountInMb = remainedMb.roundToLong()),
+        percentage = percentage,
+    )
+}
 
 fun String.toCookie(): Cookie {
     val map = trim().split(";")

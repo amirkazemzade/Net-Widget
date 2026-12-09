@@ -18,9 +18,13 @@ class LoginRequestState {
     var usernameError by mutableStateOf<String?>(null)
     var captchaError by mutableStateOf<String?>(null)
 
-    fun validate(usernameRequiredMessage: String, captchaRequiredMessage: String): Boolean {
+    fun validate(
+        usernameRequiredMessage: String,
+        captchaRequiredMessage: String,
+        isCaptchaRequired: Boolean = false,
+    ): Boolean {
         usernameError = if (username.isBlank()) usernameRequiredMessage else null
-        captchaError = if (captcha.isBlank()) captchaRequiredMessage else null
+        captchaError = if (isCaptchaRequired && captcha.isBlank()) captchaRequiredMessage else null
 
         // Return true if there are no errors
         return usernameError == null && captchaError == null

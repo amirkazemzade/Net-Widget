@@ -29,6 +29,7 @@ fun LoginScreen(
 ) {
     val context = LocalContext.current
     val captchaState by loginViewModel.captchaState.collectAsStateWithLifecycle()
+    val isCaptchaRequired by loginViewModel.isCaptchaRequired.collectAsStateWithLifecycle()
     val loginRequestState by loginViewModel.loginRequestState.collectAsStateWithLifecycle()
     val loginWithPasswordState by loginViewModel.loginWithPasswordState.collectAsStateWithLifecycle()
 
@@ -82,8 +83,11 @@ fun LoginScreen(
                     LoginPasswordView(
                         username = currentLoginRequestState.data.username,
                         isLoading = loginWithPasswordState is RequestStatus.Loading,
-                        onLogin = { password ->
-                            loginViewModel.loginWithPassword(password)
+                        isCaptchaRequired = isCaptchaRequired,
+                        captchaState = captchaState,
+                        onFetchCaptcha = { loginViewModel.fetchCaptcha() },
+                        onLogin = { password, captchaResult ->
+                            loginViewModel.loginWithPassword(password, captchaResult)
                         }
                     )
                 }
@@ -91,6 +95,7 @@ fun LoginScreen(
                 else -> {
                     LoginRequestView(
                         captchaState = captchaState,
+                        isCaptchaRequired = isCaptchaRequired,
                         isLoading = currentLoginRequestState is RequestStatus.Loading,
                         onFetchCaptcha = { loginViewModel.fetchCaptcha() },
                         onLoginRequest = loginViewModel::loginRequest

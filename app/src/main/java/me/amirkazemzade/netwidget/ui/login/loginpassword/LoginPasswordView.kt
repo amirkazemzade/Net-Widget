@@ -27,17 +27,23 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import me.amirkazemzade.netwidget.R
+import me.amirkazemzade.netwidget.domain.models.CaptchaBase64
+import me.amirkazemzade.netwidget.domain.models.Status
 import me.amirkazemzade.netwidget.ui.login.components.FieldButton
 import me.amirkazemzade.netwidget.ui.login.components.FieldColumn
+import me.amirkazemzade.netwidget.ui.login.loginrequest.CaptchaRow
 import me.amirkazemzade.netwidget.ui.theme.NetWidgetDimensions
 import me.amirkazemzade.netwidget.ui.theme.PreviewTheme
 
 @Composable
 fun LoginPasswordView(
     username: String,
-    onLogin: (password: String) -> Unit,
+    onLogin: (password: String, captchaResult: String) -> Unit,
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
+    isCaptchaRequired: Boolean = false,
+    captchaState: Status<CaptchaBase64> = Status.Idle,
+    onFetchCaptcha: () -> Unit = {},
 ) {
 
     val state = rememberSaveable(saver = LoginPasswordStateSaver) { LoginPasswordState() }
@@ -48,6 +54,9 @@ fun LoginPasswordView(
         onLogin = onLogin,
         modifier = modifier,
         isLoading = isLoading,
+        isCaptchaRequired = isCaptchaRequired,
+        captchaState = captchaState,
+        onFetchCaptcha = onFetchCaptcha,
     )
 }
 
@@ -55,11 +64,15 @@ fun LoginPasswordView(
 fun LoginPasswordView(
     state: LoginPasswordState,
     username: String,
-    onLogin: (password: String) -> Unit,
+    onLogin: (password: String, captchaResult: String) -> Unit,
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
+    isCaptchaRequired: Boolean = false,
+    captchaState: Status<CaptchaBase64> = Status.Idle,
+    onFetchCaptcha: () -> Unit = {},
 ) {
     val passwordRequiredMessage = stringResource(R.string.password_required)
+    val captchaRequiredMessage = stringResource(R.string.enter_captcha)
     val shape = MaterialTheme.shapes.large
 
     FieldColumn(modifier = modifier) {
@@ -88,17 +101,25 @@ fun LoginPasswordView(
             visualTransformation = if (state.showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
+                imeAction = if (isCaptchaRequired) ImeAction.Next else ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(
                 onDone = {
                     callOnLogin(
                         state = state,
                         passwordRequiredMessage = passwordRequiredMessage,
+                        captchaRequiredMessage = captchaRequiredMessage,
+                        isCaptchaRequired = isCaptchaRequired,
                         onLogin = onLogin
                     )
                 }
             ),
+            isError = state.passwordError != null,
+            supportingText = {
+                if (state.passwordError != null) {
+                    Text(state.passwordError!!)
+                }
+            },
             trailingIcon = {
                 IconButton(onClick = state::reverseShowPassword) {
                     val id =
@@ -120,6 +141,44 @@ fun LoginPasswordView(
                 },
         )
 
+        if (isCaptchaRequired) {
+            Box(modifier = Modifier.height(NetWidgetDimensions.medium))
+
+            CaptchaRow(
+                captchaState = captchaState,
+                onFetchCaptcha = onFetchCaptcha,
+            )
+            OutlinedTextField(
+                value = state.captcha,
+                label = { Text(stringResource(R.string.captcha)) },
+                shape = shape,
+                onValueChange = state::setCaptcha,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        callOnLogin(
+                            state = state,
+                            passwordRequiredMessage = passwordRequiredMessage,
+                            captchaRequiredMessage = captchaRequiredMessage,
+                            isCaptchaRequired = isCaptchaRequired,
+                            onLogin = onLogin
+                        )
+                    }
+                ),
+                singleLine = true,
+                isError = state.captchaError != null,
+                supportingText = {
+                    if (state.captchaError != null) {
+                        Text(state.captchaError!!)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         Box(modifier = Modifier.height(NetWidgetDimensions.large))
 
         FieldButton(
@@ -129,6 +188,8 @@ fun LoginPasswordView(
                 callOnLogin(
                     state = state,
                     passwordRequiredMessage = passwordRequiredMessage,
+                    captchaRequiredMessage = captchaRequiredMessage,
+                    isCaptchaRequired = isCaptchaRequired,
                     onLogin = onLogin
                 )
             },
@@ -140,10 +201,12 @@ fun LoginPasswordView(
 private fun callOnLogin(
     state: LoginPasswordState,
     passwordRequiredMessage: String,
-    onLogin: (String) -> Unit,
+    captchaRequiredMessage: String,
+    isCaptchaRequired: Boolean,
+    onLogin: (String, String) -> Unit,
 ) {
-    if (!state.validate(passwordRequiredMessage)) return
-    onLogin(state.password)
+    if (!state.validate(passwordRequiredMessage, captchaRequiredMessage, isCaptchaRequired)) return
+    onLogin(state.password, if (isCaptchaRequired) state.captcha else "-")
 }
 
 
@@ -153,7 +216,7 @@ private fun LoginPasswordViewPreviewTheme() {
     PreviewTheme {
         LoginPasswordView(
             username = "123456789",
-            onLogin = {}
+            onLogin = { _, _ -> }
         )
     }
 }

@@ -34,6 +34,7 @@ import me.amirkazemzade.netwidget.ui.theme.PreviewTheme
 @Composable
 fun LoginRequestView(
     captchaState: Status<CaptchaBase64>,
+    isCaptchaRequired: Boolean,
     onFetchCaptcha: () -> Unit,
     onLoginRequest: (username: String, captchaResult: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -44,6 +45,7 @@ fun LoginRequestView(
     LoginRequestView(
         state = loginRequestState,
         captchaState = captchaState,
+        isCaptchaRequired = isCaptchaRequired,
         onFetchCaptcha = onFetchCaptcha,
         onLoginRequest = onLoginRequest,
         modifier = modifier,
@@ -55,6 +57,7 @@ fun LoginRequestView(
 fun LoginRequestView(
     state: LoginRequestState,
     captchaState: Status<CaptchaBase64>,
+    isCaptchaRequired: Boolean,
     onFetchCaptcha: () -> Unit,
     onLoginRequest: (username: String, captchaResult: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -73,9 +76,20 @@ fun LoginRequestView(
             onValueChange = state::setUsername,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
-                imeAction = ImeAction.Next,
+                imeAction = if (isCaptchaRequired) ImeAction.Next else ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onNext = { captchaFocusRequester.requestFocus() }),
+            keyboardActions = KeyboardActions(
+                onNext = { captchaFocusRequester.requestFocus() },
+                onDone = {
+                    callOnLoginRequest(
+                        state,
+                        usernameRequiredMessage,
+                        captchaRequiredMessage,
+                        isCaptchaRequired,
+                        onLoginRequest
+                    )
+                },
+            ),
             singleLine = true,
             isError = state.usernameError != null,
             supportingText = {
@@ -92,41 +106,44 @@ fun LoginRequestView(
                 }
         )
 
-        Box(modifier = Modifier.height(NetWidgetDimensions.medium))
+        if (isCaptchaRequired) {
+            Box(modifier = Modifier.height(NetWidgetDimensions.medium))
 
-        CaptchaRow(
-            captchaState = captchaState,
-            onFetchCaptcha = onFetchCaptcha,
-        )
-        OutlinedTextField(
-            value = state.captcha,
-            label = { Text(stringResource(R.string.captcha)) },
-            shape = shape,
-            onValueChange = state::setCaptcha,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    callOnLoginRequest(
-                        state,
-                        usernameRequiredMessage,
-                        captchaRequiredMessage,
-                        onLoginRequest
-                    )
-                }),
-            singleLine = true,
-            isError = state.captchaError != null,
-            supportingText = {
-                if (state.captchaError != null) {
-                    Text(state.captchaError!!)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(captchaFocusRequester)
-        )
+            CaptchaRow(
+                captchaState = captchaState,
+                onFetchCaptcha = onFetchCaptcha,
+            )
+            OutlinedTextField(
+                value = state.captcha,
+                label = { Text(stringResource(R.string.captcha)) },
+                shape = shape,
+                onValueChange = state::setCaptcha,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        callOnLoginRequest(
+                            state,
+                            usernameRequiredMessage,
+                            captchaRequiredMessage,
+                            isCaptchaRequired,
+                            onLoginRequest
+                        )
+                    }),
+                singleLine = true,
+                isError = state.captchaError != null,
+                supportingText = {
+                    if (state.captchaError != null) {
+                        Text(state.captchaError!!)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(captchaFocusRequester)
+            )
+        }
 
         Box(modifier = Modifier.height(NetWidgetDimensions.large))
 
@@ -138,6 +155,7 @@ fun LoginRequestView(
                     state,
                     usernameRequiredMessage,
                     captchaRequiredMessage,
+                    isCaptchaRequired,
                     onLoginRequest
                 )
             },
@@ -149,10 +167,11 @@ private fun callOnLoginRequest(
     state: LoginRequestState,
     usernameRequiredMessage: String,
     captchaRequiredMessage: String,
+    isCaptchaRequired: Boolean,
     onLoginRequest: (String, String) -> Unit,
 ) {
-    if (!state.validate(usernameRequiredMessage, captchaRequiredMessage)) return
-    onLoginRequest(state.username, state.captcha)
+    if (!state.validate(usernameRequiredMessage, captchaRequiredMessage, isCaptchaRequired)) return
+    onLoginRequest(state.username, if (isCaptchaRequired) state.captcha else "-")
 }
 
 
@@ -162,6 +181,7 @@ fun LoginRequestViewPreviewTheme() {
     PreviewTheme {
         LoginRequestView(
             captchaState = Status.Idle,
+            isCaptchaRequired = false,
             onFetchCaptcha = {},
             onLoginRequest = { _, _ -> },
             isLoading = false

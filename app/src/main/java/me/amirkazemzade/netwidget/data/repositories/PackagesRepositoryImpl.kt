@@ -3,58 +3,58 @@ package me.amirkazemzade.netwidget.data.repositories
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import me.amirkazemzade.netwidget.data.api.PackagesApi
-import me.amirkazemzade.netwidget.data.converters.toHeaderValue
-import me.amirkazemzade.netwidget.data.converters.toPackagesArray
 import me.amirkazemzade.netwidget.data.converters.toRemained
-import me.amirkazemzade.netwidget.data.models.requests.RemainedRequestBody
-import me.amirkazemzade.netwidget.domain.models.AuthenticatedResult
-import me.amirkazemzade.netwidget.domain.models.Cookie
-import me.amirkazemzade.netwidget.domain.models.InternetPackage
+import me.amirkazemzade.netwidget.data.utils.JwtUtils
+import me.amirkazemzade.netwidget.domain.exceptions.InvalidAuthenticationException
+import me.amirkazemzade.netwidget.domain.models.AuthSession
 import me.amirkazemzade.netwidget.domain.models.Remained
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
+import me.amirkazemzade.netwidget.domain.repositories.AuthRepository
 import me.amirkazemzade.netwidget.domain.repositories.PackagesRepository
+import kotlin.math.roundToLong
 
 class PackagesRepositoryImpl(
     private val packagesApi: PackagesApi,
+    private val authRepository: AuthRepository,
 ) : PackagesRepository {
-    override fun getPackages(cookie: Cookie): Flow<RequestStatus<AuthenticatedResult<Array<InternetPackage>>>> =
-        flow {
-            emit(RequestStatus.Loading)
-            val response = packagesApi.getPackages(cookie = cookie.toHeaderValue())
-            if (response.isSuccessful) {
-                val data = response.body()!!.toPackagesArray()
-                emit(RequestStatus.Success(AuthenticatedResult(data, cookie)))
-            } else {
-                emit(RequestStatus.Error(response.message(), response.code()))
-            }
+
+    override fun getRemained(session: AuthSession): Flow<RequestStatus<Remained>> = flow {
+        emit(RequestStatus.Loading)
+
+        var activeSession = if (JwtUtils.isTokenExpiringSoon(session.accessToken, skewSeconds = 60L)) {
+            authRepository.refreshSession(session)
+        } else {
+            session
         }
 
-    override fun getRemained(cookie: Cookie): Flow<RequestStatus<AuthenticatedResult<Remained>>> =
-        flow {
-            emit(RequestStatus.Loading)
-            val msisdnsInfoResponse = packagesApi.getMsisdnsInfo(cookie = cookie.toHeaderValue())
+        var response = packagesApi.getSubscriptionProfileFiltered(
+            authorization = "Bearer ${activeSession.accessToken}",
+            sid = activeSession.sid,
+        )
 
-            if (!msisdnsInfoResponse.isSuccessful) {
-                emit(RequestStatus.Error(msisdnsInfoResponse.message(), msisdnsInfoResponse.code()))
-                return@flow
-            }
-
-            val remainedPackagesResponse = packagesApi.getRemained(
-                cookie = cookie.toHeaderValue(),
-                body = RemainedRequestBody(
-                    msisdn = msisdnsInfoResponse.body()!!.first().msisdn
-                )
+        if (response.code() == 401) {
+            activeSession = authRepository.refreshSession(activeSession)
+            response = packagesApi.getSubscriptionProfileFiltered(
+                authorization = "Bearer ${activeSession.accessToken}",
+                sid = activeSession.sid,
             )
-            if (remainedPackagesResponse.isSuccessful) {
-                val data = remainedPackagesResponse.body()!!.toRemained()
-                emit(RequestStatus.Success(AuthenticatedResult(data, cookie)))
-            } else {
-                emit(
-                    RequestStatus.Error(
-                        remainedPackagesResponse.message(),
-                        remainedPackagesResponse.code()
-                    )
-                )
-            }
         }
+
+        if (response.code() == 401 || response.code() == 403) {
+            throw InvalidAuthenticationException()
+        }
+
+        if (!response.isSuccessful) {
+            emit(RequestStatus.Error(response.message().ifBlank { "HTTP ${response.code()}" }, response.code()))
+            return@flow
+        }
+
+        val body = response.body()
+        if (body == null || body.error || body.data?.internetPackages == null) {
+            emit(RequestStatus.Error("Invalid subscription profile response"))
+            return@flow
+        }
+
+        emit(RequestStatus.Success(body.toRemained()))
+    }
 }

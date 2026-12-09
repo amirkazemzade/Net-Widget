@@ -1,6 +1,5 @@
 package me.amirkazemzade.netwidget.ui.login
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -10,17 +9,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.amirkazemzade.netwidget.domain.models.CaptchaBase64
 import me.amirkazemzade.netwidget.domain.models.LoginRequest
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
 import me.amirkazemzade.netwidget.domain.models.Status
-import me.amirkazemzade.netwidget.domain.repositories.CookieRepository
 import me.amirkazemzade.netwidget.domain.usecases.FetchCaptchaUseCase
 import me.amirkazemzade.netwidget.domain.usecases.LoginWithPasswordUseCase
 import me.amirkazemzade.netwidget.domain.usecases.RequestLoginUseCase
@@ -33,18 +31,32 @@ class LoginViewModel @Inject constructor(
     private val fetchCaptchaUseCase: FetchCaptchaUseCase,
     private val requestLoginUseCase: RequestLoginUseCase,
     private val loginWithPasswordUseCase: LoginWithPasswordUseCase,
-    private val cookieRepository: CookieRepository,
 ) : ViewModel() {
 
     private val _event = MutableSharedFlow<LoginEvent>()
     val event = _event.asSharedFlow()
 
+    private val _isCaptchaRequired = MutableStateFlow(false)
+    val isCaptchaRequired = _isCaptchaRequired.asStateFlow()
+
+    private var currentCaptchaKey: String = "-"
+
     private val _fetchCaptcha = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val captchaState = _fetchCaptcha
-        .onStart { emit(Unit)}
         .flatMapLatest {
-            Log.d("LoginScreen", "Fetch captcha triggered.")
             fetchCaptchaUseCase()
+        }
+        .onEach { status ->
+            if (status is RequestStatus.Success) {
+                currentCaptchaKey = status.data.key
+            }
+        }
+        .map { status ->
+            when (status) {
+                is RequestStatus.Success -> RequestStatus.Success(CaptchaBase64(status.data.imageBase64))
+                is RequestStatus.Error -> status
+                RequestStatus.Loading -> RequestStatus.Loading
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Status.Idle)
 
@@ -63,24 +75,35 @@ class LoginViewModel @Inject constructor(
     }
 
     fun loginRequest(username: String, captchaResult: String) {
-        val currentCaptchaState = captchaState.value
-        if (currentCaptchaState !is RequestStatus.Success) return
+        val trimmedUsername = username.trim()
+        if (trimmedUsername.isBlank()) return
+        if (_isCaptchaRequired.value && captchaResult.isBlank()) return
+
+        val captchaKey = if (_isCaptchaRequired.value) currentCaptchaKey else "-"
+        val captchaInput = if (_isCaptchaRequired.value) captchaResult.trim() else "-"
+
         viewModelScope.launch {
             requestLoginUseCase(
                 loginRequest = LoginRequest(
-                    username = username,
-                    captchaResult = captchaResult
-                )
+                    username = trimmedUsername,
+                    captchaResult = captchaInput,
+                ),
+                captchaKey = captchaKey,
             ).collectLatest { newStatus ->
                 _loginRequestState.value = newStatus
 
                 when (newStatus) {
                     is RequestStatus.Error -> {
-                        fetchCaptcha()
+                        if (newStatus.resultCode == 102) {
+                            _isCaptchaRequired.value = true
+                            fetchCaptcha()
+                        }
                         _event.emit(LoginEvent.Error(newStatus.message))
                     }
 
-                    is RequestStatus.Success<*> -> {
+                    is RequestStatus.Success -> {
+                        _isCaptchaRequired.value = false
+                        currentCaptchaKey = "-"
                         _event.emit(LoginEvent.LoginRequestSuccess)
                     }
 
@@ -90,25 +113,34 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun loginWithPassword(password: String) {
+    fun loginWithPassword(password: String, captchaResult: String = "-") {
         val currentLoginRequestState = loginRequestState.value
         if (currentLoginRequestState !is RequestStatus.Success<LoginRequest>) return
+        if (password.isBlank()) return
+        if (_isCaptchaRequired.value && captchaResult.isBlank()) return
+
+        val captchaKey = if (_isCaptchaRequired.value) currentCaptchaKey else "-"
+        val captchaInput = if (_isCaptchaRequired.value) captchaResult.trim() else "-"
 
         viewModelScope.launch {
             loginWithPasswordUseCase(
                 username = currentLoginRequestState.data.username,
                 password = password,
-                captchaResult = currentLoginRequestState.data.captchaResult
+                captchaResult = captchaInput,
+                captchaKey = captchaKey,
             ).collectLatest { newStatus ->
                 _loginWithPasswordState.value = newStatus
 
                 when (newStatus) {
                     is RequestStatus.Error -> {
+                        if (newStatus.resultCode == 102 || newStatus.resultCode == 103) {
+                            _isCaptchaRequired.value = true
+                            fetchCaptcha()
+                        }
                         _event.emit(LoginEvent.Error(newStatus.message))
                     }
 
-                    is RequestStatus.Success<*> -> {
-                        setLoggedIn()
+                    is RequestStatus.Success -> {
                         _event.emit(LoginEvent.LoginPasswordSuccess)
                     }
 
@@ -117,11 +149,4 @@ class LoginViewModel @Inject constructor(
             }
         }
     }
-
-    private fun setLoggedIn() {
-        viewModelScope.launch {
-            cookieRepository.setLoginState(true)
-        }
-    }
-
 }

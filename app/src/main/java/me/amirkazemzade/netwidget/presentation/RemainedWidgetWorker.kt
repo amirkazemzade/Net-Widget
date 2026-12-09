@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import me.amirkazemzade.netwidget.data.datasource.RemainedLocalDataSource
 import me.amirkazemzade.netwidget.domain.models.Remained
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
+import me.amirkazemzade.netwidget.domain.repositories.SessionRepository
 import me.amirkazemzade.netwidget.domain.usecases.FetchRemainedUseCase
 import me.amirkazemzade.netwidget.ui.widgets.remained.updateAllRemainedWidgets
 import javax.inject.Inject
@@ -24,6 +25,7 @@ class RemainedWidgetUpdateWorker(
     params: WorkerParameters,
     private val fetchRemainedUseCase: FetchRemainedUseCase,
     private val remainedLocalDataSource: RemainedLocalDataSource,
+    private val sessionRepository: SessionRepository,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -48,7 +50,13 @@ class RemainedWidgetUpdateWorker(
                     Result.success()
                 }
 
-                else -> Result.retry()
+                else -> {
+                    if (!sessionRepository.isLoggedIn()) {
+                        Result.failure()
+                    } else {
+                        Result.retry()
+                    }
+                }
             }
 
         } catch (e: Exception) {
@@ -61,6 +69,7 @@ class RemainedWidgetUpdateWorker(
 class RemainedWorkerFactory @Inject constructor(
     private val fetchRemainedUseCase: FetchRemainedUseCase,
     private val remainedLocalDataSource: RemainedLocalDataSource,
+    private val sessionRepository: SessionRepository,
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -74,6 +83,7 @@ class RemainedWorkerFactory @Inject constructor(
                     params = workerParameters,
                     fetchRemainedUseCase = fetchRemainedUseCase,
                     remainedLocalDataSource = remainedLocalDataSource,
+                    sessionRepository = sessionRepository,
                 )
 
             else -> null

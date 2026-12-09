@@ -16,13 +16,22 @@ class LoginPasswordState {
     val showPassword: Boolean
         get() = _showPassword
 
+    private var _captcha by mutableStateOf("")
+    val captcha: String
+        get() = _captcha
 
     var passwordError by mutableStateOf<String?>(null)
+    var captchaError by mutableStateOf<String?>(null)
 
-    fun validate(passwordRequiredMessage: String): Boolean {
+    fun validate(
+        passwordRequiredMessage: String,
+        captchaRequiredMessage: String = "",
+        isCaptchaRequired: Boolean = false,
+    ): Boolean {
         passwordError = if (password.isBlank()) passwordRequiredMessage else null
+        captchaError = if (isCaptchaRequired && captcha.isBlank()) captchaRequiredMessage else null
 
-        return passwordError == null
+        return passwordError == null && captchaError == null
     }
 
     fun reverseShowPassword() {
@@ -32,19 +41,27 @@ class LoginPasswordState {
     fun setPassword(value: String) {
         _password = value
     }
+
+    fun setCaptcha(value: String) {
+        _captcha = value
+    }
 }
 
 val LoginPasswordStateSaver = Saver<LoginPasswordState, Bundle>(
     save = { state ->
         bundleOf(
             "password" to state.password,
-            "passwordError" to state.passwordError
+            "passwordError" to state.passwordError,
+            "captcha" to state.captcha,
+            "captchaError" to state.captchaError,
         )
     },
     restore = { bundle ->
         LoginPasswordState().apply {
             setPassword(bundle.getString("password", ""))
-            passwordError = (bundle.getString("passwordError", ""))
+            passwordError = bundle.getString("passwordError")
+            setCaptcha(bundle.getString("captcha", ""))
+            captchaError = bundle.getString("captchaError")
         }
     }
 )

@@ -1,0 +1,469 @@
+openapi: 3.0.3
+info:
+  title: ShatelMobile PWA API
+  version: 1.0.0
+  description: |
+    API specification for the ShatelMobile self-care PWA backend (`https://app.shatelmobile.ir`).
+    Workflow:
+    1. `POST /pre-login-user/` -> verify `fiscal_id` (`result_code === 0`)
+    2. `POST /login-user/` -> obtain `id_customer`, `token.access`, and `token.refresh`
+    3. `POST /fetch_subscriptions/` -> obtain `subscription_id` (`sid`) using `id_customer`
+    4. `POST /getSubscriptionProfileFiltered/{sid}/` -> fetch remaining internet traffic and expiration
+    5. `POST /api/token/refresh/` -> renew `access` (and optionally rotated `refresh`) JWT
+servers:
+  - url: https://app.shatelmobile.ir
+    description: ShatelMobile Production API
+
+paths:
+  /two-digits-captcha/create/{language}:
+    get:
+      summary: Create Two-Digits Captcha
+      description: Fetches a captcha challenge (`key` and `image_url`) when login/pre-login returns `result_code` 102. Full image URL is `https://app.shatelmobile.ir` + `image_url`.
+      parameters:
+        - name: language
+          in: path
+          required: true
+          schema:
+            type: string
+            default: fa
+        - name: X-Requested-With
+          in: header
+          required: false
+          schema:
+            type: string
+            default: XMLHttpRequest
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      responses:
+        '200':
+          description: Captcha key and relative image URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptchaCreateResponse'
+
+  /{captcha_image_path}:
+    get:
+      summary: Fetch Captcha Image
+      description: Fetches the binary captcha image using the relative `image_url` returned by `/two-digits-captcha/create/{language}`.
+      parameters:
+        - name: captcha_image_path
+          in: path
+          required: true
+          schema:
+            type: string
+            example: two-digits-captcha/image/a1b2c3d4e5/
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      responses:
+        '200':
+          description: Captcha image binary
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+
+  /pre-login-user/:
+    post:
+      summary: Pre-Login User Check
+      description: Validates whether the given `fiscal_id` (phone number) can proceed to login.
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreLoginRequest'
+      responses:
+        '200':
+          description: Pre-login check result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreLoginResponse'
+        '400':
+          description: |
+            Validation or challenge error:
+            - `result_code: 102`: Captcha missing or incorrect
+            - `result_code: 103`: Subscriber not found (`مشترک وجود ندارد`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '500':
+          description: Server error (e.g., empty `fiscal_id` or empty `captcha_input_value`)
+
+  /login-user/:
+    post:
+      summary: Login User
+      description: Authenticates with `fiscal_id` and `password`, returning `id_customer` and JWT `token` pair.
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginUserRequest'
+      responses:
+        '200':
+          description: Login result with JWT tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginUserResponse'
+        '400':
+          description: |
+            Authentication or captcha error:
+            - `result_code: 102`: Captcha missing
+            - `result_code: 103`: Incorrect captcha (`کپچا وارد شده صحیح نمی باشد`)
+            - `result_code: 104`: Incorrect password (`کلمه عبور فعلی نادرست است`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '500':
+          description: Server error (e.g., empty `password` or empty `captcha_input_value`)
+
+  /fetch_subscriptions/:
+    post:
+      summary: Fetch Subscriptions (Get SID)
+      description: Fetches active subscriptions for `subscriber_id` (`id_customer`) to resolve `subscription_id` (`sid`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FetchSubscriptionsRequest'
+      responses:
+        '200':
+          description: Subscriptions map keyed by MSISDN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FetchSubscriptionsResponse'
+
+  /getSubscriptionProfileFiltered/{sid}/:
+    post:
+      summary: Get Subscription Profile Filtered (Remaining Traffic)
+      description: Fetches remaining internet traffic, percentage, and expiration details for a subscription `sid`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sid
+          in: path
+          required: true
+          schema:
+            type: string
+            example: SID0000000_TS0000000000000_0
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                selfcareMode:
+                  type: string
+                  default: "true"
+                pack:
+                  type: string
+                  default: "true"
+                bonus:
+                  type: string
+                  default: "true"
+                balance:
+                  type: string
+                  default: "true"
+              required:
+                - pack
+      responses:
+        '200':
+          description: Subscription profile with internet packages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionProfileResponse'
+        '401':
+          description: Access token expired; refresh via `/api/token/refresh/` and retry once
+        '403':
+          description: Session rejected; re-login required
+
+  /api/token/refresh/:
+    post:
+      summary: Refresh Access Token
+      description: Renews `access` token (and optionally rotates `refresh` token) using `refresh` JWT.
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/RefererHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: New access token (and optional rotated refresh token)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+        '400':
+          description: Invalid or expired refresh token (re-login required)
+        '401':
+          description: Refresh token expired or revoked (re-login required)
+        '403':
+          description: Refresh token rejected (re-login required)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    OriginHeader:
+      name: Origin
+      in: header
+      required: false
+      schema:
+        type: string
+        default: https://my.shatelmobile.ir
+    RefererHeader:
+      name: Referer
+      in: header
+      required: false
+      schema:
+        type: string
+        default: https://my.shatelmobile.ir/
+
+  schemas:
+    CaptchaCreateResponse:
+      type: object
+      properties:
+        key:
+          type: string
+          example: "a1b2c3d4e5"
+        image_url:
+          type: string
+          example: "/two-digits-captcha/image/a1b2c3d4e5/"
+        audio_url:
+          type: string
+          nullable: true
+          example: null
+
+    ApiErrorResponse:
+      type: object
+      properties:
+        result_code:
+          type: integer
+          example: 102
+        message:
+          type: string
+          example: "کپچا وارد شده صحیح نمی باشد"
+        errors:
+          type: object
+          additionalProperties: true
+
+    PreLoginRequest:
+      type: object
+      required: [fiscal_id, captcha_input_value, captcha_key, language, app_version, channel_type]
+      properties:
+        fiscal_id:
+          type: string
+          example: "09120000000"
+        captcha_input_value:
+          type: string
+          default: "-"
+        captcha_key:
+          type: string
+          default: "-"
+        language:
+          type: string
+          default: "fa"
+        app_version:
+          type: string
+          default: "44"
+        channel_type:
+          type: string
+          default: "pwa"
+
+    PreLoginResponse:
+      type: object
+      properties:
+        result_code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: "ورود کاربر بلامانع است"
+
+    LoginUserRequest:
+      type: object
+      required: [fiscal_id, password, captcha_input_value, captcha_key, language, app_version, channel_type]
+      properties:
+        fiscal_id:
+          type: string
+          example: "09120000000"
+        password:
+          type: string
+          format: password
+        captcha_input_value:
+          type: string
+          default: "-"
+        captcha_key:
+          type: string
+          default: "-"
+        language:
+          type: string
+          default: "fa"
+        app_version:
+          type: string
+          default: "44"
+        channel_type:
+          type: string
+          default: "pwa"
+
+    LoginUserResponse:
+      type: object
+      properties:
+        result_code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: "عملیات موفق"
+        id_customer:
+          type: string
+          example: "2735696"
+        user_name:
+          type: string
+          example: "09120000000"
+        token:
+          type: object
+          properties:
+            access:
+              type: string
+            refresh:
+              type: string
+
+    FetchSubscriptionsRequest:
+      type: object
+      required: [subscriber_id]
+      properties:
+        subscriber_id:
+          type: string
+          example: "2735696"
+
+    FetchSubscriptionsResponse:
+      type: object
+      properties:
+        error:
+          type: boolean
+          example: false
+        data:
+          type: object
+          properties:
+            details:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  subscription_id:
+                    type: string
+                    example: SID0000000_TS0000000000000_0
+                  icc_id:
+                    type: string
+
+    RefreshTokenRequest:
+      type: object
+      required: [refresh, channel_type]
+      properties:
+        refresh:
+          type: string
+        channel_type:
+          type: string
+          default: "pwa"
+        fiscal_id:
+          type: string
+          nullable: true
+
+    RefreshTokenResponse:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+          nullable: true
+
+    SubscriptionProfileResponse:
+      type: object
+      properties:
+        error:
+          type: boolean
+          example: false
+        data:
+          type: object
+          properties:
+            credit:
+              type: number
+            internet_packages:
+              type: object
+              properties:
+                total_internet_value:
+                  type: number
+                  example: 11788
+                internet_value:
+                  type: number
+                  example: 11788
+                whole_internet_value:
+                  type: number
+                  example: 20480
+                internet_percentage:
+                  type: number
+                  example: 57.6
+                has_unlimited_pack:
+                  type: boolean
+                child:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/InternetPackageItem'
+            all_internet_packages:
+              type: array
+              items:
+                $ref: '#/components/schemas/InternetPackageItem'
+
+    InternetPackageItem:
+      type: object
+      properties:
+        name:
+          type: string
+        expire:
+          type: string
+          example: "1405/9/23"
+        persian_expire_time:
+          type: string
+        expire_time:
+          type: string
+          format: date-time
+        remained:
+          type: string
+        remained_percentage:
+          type: number
+          example: 57.56
+        is_unlimited:
+          type: boolean

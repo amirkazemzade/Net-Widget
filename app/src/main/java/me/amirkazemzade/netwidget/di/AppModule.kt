@@ -14,13 +14,13 @@ import kotlinx.serialization.json.Json
 import me.amirkazemzade.netwidget.BuildConfig
 import me.amirkazemzade.netwidget.data.api.AuthApi
 import me.amirkazemzade.netwidget.data.api.PackagesApi
-import me.amirkazemzade.netwidget.data.interceptors.HtmlRedirectInterceptor
+import me.amirkazemzade.netwidget.data.interceptors.ShatelHeadersInterceptor
 import me.amirkazemzade.netwidget.data.repositories.AuthRepositoryImpl
-import me.amirkazemzade.netwidget.data.repositories.CookieRepositoryImpl
 import me.amirkazemzade.netwidget.data.repositories.PackagesRepositoryImpl
+import me.amirkazemzade.netwidget.data.repositories.SessionRepositoryImpl
 import me.amirkazemzade.netwidget.domain.repositories.AuthRepository
-import me.amirkazemzade.netwidget.domain.repositories.CookieRepository
 import me.amirkazemzade.netwidget.domain.repositories.PackagesRepository
+import me.amirkazemzade.netwidget.domain.repositories.SessionRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -52,7 +52,7 @@ class AppModule {
         }
 
         return OkHttpClient.Builder()
-            .addInterceptor(HtmlRedirectInterceptor())
+            .addInterceptor(ShatelHeadersInterceptor())
             .addInterceptor(loggingInterceptor)
             .build()
     }
@@ -62,6 +62,7 @@ class AppModule {
     fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        encodeDefaults = true
     }
 
 
@@ -77,7 +78,7 @@ class AppModule {
                         "application/json; charset=UTF8".toMediaType()
                     )
             )
-            .baseUrl("https://my.shatelmobile.ir/")
+            .baseUrl("https://app.shatelmobile.ir/")
             .build()
     }
 
@@ -92,17 +93,22 @@ class AppModule {
 
     @Provides
     @Singleton
-    fun provideAuthRepository(authApi: AuthApi): AuthRepository = AuthRepositoryImpl(authApi)
+    fun provideAuthRepository(
+        authApi: AuthApi,
+        sessionRepository: SessionRepository,
+        json: Json,
+    ): AuthRepository = AuthRepositoryImpl(authApi, sessionRepository, json)
 
     @Provides
     @Singleton
     fun providePackagesRepository(
         packagesApi: PackagesApi,
+        authRepository: AuthRepository,
     ): PackagesRepository =
-        PackagesRepositoryImpl(packagesApi)
+        PackagesRepositoryImpl(packagesApi, authRepository)
 
     @Provides
     @Singleton
-    fun provideCookieRepository(dataStore: DataStore<Preferences>): CookieRepository =
-        CookieRepositoryImpl(dataStore)
+    fun provideSessionRepository(dataStore: DataStore<Preferences>): SessionRepository =
+        SessionRepositoryImpl(dataStore)
 }

@@ -1,16 +1,14 @@
 package me.amirkazemzade.netwidget.domain.usecases
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
-import me.amirkazemzade.netwidget.domain.repositories.CookieRepository
+import me.amirkazemzade.netwidget.domain.repositories.SessionRepository
 import javax.inject.Inject
 
 class LogoutUseCase @Inject constructor(
-    private val cookieRepository: CookieRepository,
-) : GeneralUseCase<Unit>(cookieRepository, "CheckAuthUseCase") {
-    @OptIn(ExperimentalCoroutinesApi::class)
+    private val sessionRepository: SessionRepository,
+) : GeneralUseCase<Unit>(sessionRepository, "LogoutUseCase") {
     operator fun invoke(): Flow<RequestStatus<Unit>> = handleRequest {
-        cookieRepository.clearData()
+        sessionRepository.clearData()
     }
 }

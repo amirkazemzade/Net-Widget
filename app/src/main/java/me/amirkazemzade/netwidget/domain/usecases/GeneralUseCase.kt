@@ -8,65 +8,34 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import me.amirkazemzade.netwidget.domain.exceptions.AppException
 import me.amirkazemzade.netwidget.domain.exceptions.InvalidAuthenticationException
-import me.amirkazemzade.netwidget.domain.models.AuthenticatedResult
-import me.amirkazemzade.netwidget.domain.models.Cookie
+import me.amirkazemzade.netwidget.domain.models.AuthSession
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
 import me.amirkazemzade.netwidget.domain.models.RequestStatus.Error
 import me.amirkazemzade.netwidget.domain.models.RequestStatus.Loading
 import me.amirkazemzade.netwidget.domain.models.RequestStatus.Success
-import me.amirkazemzade.netwidget.domain.repositories.CookieRepository
+import me.amirkazemzade.netwidget.domain.repositories.SessionRepository
 
 abstract class GeneralUseCase<T>(
-    private val cookieRepository: CookieRepository,
+    private val sessionRepository: SessionRepository,
     private val tag: String,
 ) {
-    fun handleAuthenticatedRequestWithCookie(request: suspend (cookie: Cookie) -> Flow<RequestStatus<AuthenticatedResult<T>>>): Flow<RequestStatus<T>> =
-        handleAuthenticatedRequestWithCookie(transform = { it }, request = request)
+    fun handleAuthenticatedRequestWithSession(
+        request: suspend (session: AuthSession) -> Flow<RequestStatus<T>>,
+    ): Flow<RequestStatus<T>> =
+        handleFlowRequest {
+            val session = sessionRepository.getSession() ?: throw InvalidAuthenticationException()
+            request(session)
+        }
 
-    fun handleAuthenticatedRequestWithNullableCookie(request: suspend (cookie: Cookie?) -> Flow<RequestStatus<AuthenticatedResult<T>>>): Flow<RequestStatus<T>> =
-        handleAuthenticatedRequestWithNullableCookie(transform = { it }, request = request)
-
-    fun handleAuthenticatedRequest(request: suspend () -> Flow<RequestStatus<AuthenticatedResult<T>>>): Flow<RequestStatus<T>> =
-        handleAuthenticatedRequest(transform = { it }, request = request)
-
-    fun <R> handleAuthenticatedRequestWithCookie(
-        transform: (T) -> R,
-        request: suspend (cookie: Cookie) -> Flow<RequestStatus<AuthenticatedResult<T>>>,
-    ): Flow<RequestStatus<R>> =
-        handleAuthenticatedRequest(
-            transform,
-            request = {
-                request(
-                    cookieRepository.getCookie() ?: throw InvalidAuthenticationException()
-                )
-            },
-        )
-
-    fun <R> handleAuthenticatedRequestWithNullableCookie(
-        transform: (T) -> R,
-        request: suspend (cookie: Cookie?) -> Flow<RequestStatus<AuthenticatedResult<T>>>,
-    ): Flow<RequestStatus<R>> =
-        handleAuthenticatedRequest(
-            transform,
-            request = { request(cookieRepository.getCookie()) },
-        )
-
-    fun <R> handleAuthenticatedRequest(
-        transform: (T) -> R,
-        request: suspend () -> Flow<RequestStatus<AuthenticatedResult<T>>>,
-    ): Flow<RequestStatus<R>> =
+    fun handleFlowRequest(
+        request: suspend () -> Flow<RequestStatus<T>>,
+    ): Flow<RequestStatus<T>> =
         flow {
             request()
                 .onEach { result ->
                     when (result) {
-                        is Success<AuthenticatedResult<T>> -> {
-                            if (result.data.cookie != null) {
-                                cookieRepository.setCookie(result.data.cookie)
-                            }
-                            emit(Success(transform(result.data.data)))
-                        }
-
-                        is Error -> emit(Error(result.message, result.statusCode))
+                        is Success -> emit(result)
+                        is Error -> emit(result)
                         Loading -> emit(Loading)
                     }
                 }
@@ -82,12 +51,11 @@ abstract class GeneralUseCase<T>(
             emit(Success(result))
         }.handleExceptions()
 
-
     private fun <R> Flow<RequestStatus<R>>.handleExceptions(): Flow<RequestStatus<R>> =
         catch { exception ->
             if (exception is AppException) {
                 if (exception is InvalidAuthenticationException) {
-                    cookieRepository.clearData()
+                    sessionRepository.clearData()
                 }
                 emit(Error(exception.errorMessage))
                 return@catch

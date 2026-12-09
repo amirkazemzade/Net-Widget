@@ -1,42 +1,54 @@
 package me.amirkazemzade.netwidget.data.api
 
-import me.amirkazemzade.netwidget.data.models.requests.LoginWithPasswordBody
-import me.amirkazemzade.netwidget.data.models.requests.RequestLoginBody
-import me.amirkazemzade.netwidget.data.models.responses.CaptchaResponse
-import me.amirkazemzade.netwidget.data.models.responses.LoginResponse
+import me.amirkazemzade.netwidget.data.models.requests.FetchSubscriptionsRequestBody
+import me.amirkazemzade.netwidget.data.models.requests.LoginUserRequestBody
+import me.amirkazemzade.netwidget.data.models.requests.PreLoginRequestBody
+import me.amirkazemzade.netwidget.data.models.requests.RefreshTokenRequestBody
+import me.amirkazemzade.netwidget.data.models.responses.FetchSubscriptionsResponse
+import me.amirkazemzade.netwidget.data.models.responses.LoginUserResponse
+import me.amirkazemzade.netwidget.data.models.responses.PreLoginResponse
+import me.amirkazemzade.netwidget.data.models.responses.RefreshTokenResponse
+import me.amirkazemzade.netwidget.data.models.responses.TwoDigitsCaptchaResponse
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
-
+import retrofit2.http.Path
+import retrofit2.http.Url
 
 interface AuthApi {
 
-    @GET("/fiscal/id")
-    suspend fun getFiscalId(
-        @Header("Cookie") cookie: String?,
-    ): Response<Unit>
+    @GET("two-digits-captcha/create/{language}")
+    suspend fun createCaptcha(
+        @Path("language") language: String = "fa",
+        @Header("X-Requested-With") requestedWith: String = "XMLHttpRequest",
+    ): Response<TwoDigitsCaptchaResponse>
 
-    @GET("/captcha/refresh")
-    suspend fun captcha(
-        @Header("Cookie") cookie: String?,
-    ): Response<CaptchaResponse>
+    @GET
+    suspend fun fetchCaptchaImage(
+        @Url imagePathOrUrl: String,
+    ): Response<ResponseBody>
 
-    @POST("/login/username")
-    suspend fun requestLogin(
-        @Header("Cookie") cookie: String?,
-        @Body body: RequestLoginBody,
-    ): Response<LoginResponse>
+    @POST("pre-login-user/")
+    suspend fun preLoginUser(
+        @Body body: PreLoginRequestBody,
+    ): Response<PreLoginResponse>
 
-    @POST("/login/password")
-    suspend fun login(
-        @Header("Cookie") cookie: String?,
-        @Body body: LoginWithPasswordBody,
-    ): Response<LoginResponse>
+    @POST("login-user/")
+    suspend fun loginUser(
+        @Body body: LoginUserRequestBody,
+    ): Response<LoginUserResponse>
 
-    @GET("/")
-    suspend fun home(
-        @Header("Cookie") cookie: String?,
-    ): Response<Unit>
+    @POST("fetch_subscriptions/")
+    suspend fun fetchSubscriptions(
+        @Header("Authorization") authorization: String,
+        @Body body: FetchSubscriptionsRequestBody,
+    ): Response<FetchSubscriptionsResponse>
+
+    @POST("api/token/refresh/")
+    suspend fun refreshToken(
+        @Body body: RefreshTokenRequestBody,
+    ): Response<RefreshTokenResponse>
 }

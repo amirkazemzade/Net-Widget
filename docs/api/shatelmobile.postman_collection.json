@@ -1,0 +1,324 @@
+{
+  "info": {
+    "_postman_id": "a8f4c2e1-7b3d-4c9a-9e12-4d8f6a1b2c3d",
+    "name": "ShatelMobile API (PWA)",
+    "description": "End-to-end ShatelMobile API workflow for Bruno/Postman: Pre-login, Password Login, Subscription SID discovery, Remaining Traffic, and JWT Token Refresh.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://app.shatelmobile.ir", "type": "string" },
+    { "key": "fiscal_id", "value": "09120000000", "type": "string" },
+    { "key": "password", "value": "", "type": "string" },
+    { "key": "captcha_key", "value": "-", "type": "string" },
+    { "key": "captcha_input_value", "value": "-", "type": "string" },
+    { "key": "captcha_image_url", "value": "", "type": "string" },
+    { "key": "id_customer", "value": "", "type": "string" },
+    { "key": "access_token", "value": "", "type": "string" },
+    { "key": "refresh_token", "value": "", "type": "string" },
+    { "key": "sid", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0a. Get Captcha (Only when required, e.g. result_code 102)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const setVar = (k, v) => {",
+              "  if (typeof bru !== 'undefined') bru.setVar(k, v);",
+              "  else if (pm.collectionVariables) pm.collectionVariables.set(k, v);",
+              "  else if (pm.environment) pm.environment.set(k, v);",
+              "};",
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('Captcha key and image_url returned', function () {",
+              "  pm.expect(body.key).to.be.a('string');",
+              "  pm.expect(body.image_url).to.be.a('string');",
+              "});",
+              "if (body.key) setVar('captcha_key', body.key);",
+              "if (body.image_url) setVar('captcha_image_url', 'https://app.shatelmobile.ir' + body.image_url);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "X-Requested-With", "value": "XMLHttpRequest" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/two-digits-captcha/create/fa",
+          "host": ["{{base_url}}"],
+          "path": ["two-digits-captcha", "create", "fa"]
+        }
+      }
+    },
+    {
+      "name": "0b. Fetch Captcha Image",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "url": {
+          "raw": "{{captcha_image_url}}",
+          "host": ["{{captcha_image_url}}"]
+        }
+      }
+    },
+    {
+      "name": "1. Pre-Login User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const data = pm.response.json();",
+              "pm.test('Pre-login allowed (result_code === 0)', function () {",
+              "  pm.expect(data.result_code).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fiscal_id\": \"{{fiscal_id}}\",\n  \"captcha_input_value\": \"{{captcha_input_value}}\",\n  \"captcha_key\": \"{{captcha_key}}\",\n  \"language\": \"fa\",\n  \"app_version\": \"44\",\n  \"channel_type\": \"pwa\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/pre-login-user/",
+          "host": ["{{base_url}}"],
+          "path": ["pre-login-user", ""]
+        }
+      }
+    },
+    {
+      "name": "2. Login User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const setVar = (k, v) => {",
+              "  if (typeof bru !== 'undefined') bru.setVar(k, v);",
+              "  else if (pm.collectionVariables) pm.collectionVariables.set(k, v);",
+              "  else if (pm.environment) pm.environment.set(k, v);",
+              "};",
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const data = pm.response.json();",
+              "pm.test('Login succeeded (result_code === 0)', function () {",
+              "  pm.expect(data.result_code).to.equal(0);",
+              "  pm.expect(data.token && data.token.access).to.be.a('string');",
+              "  pm.expect(data.token && data.token.refresh).to.be.a('string');",
+              "});",
+              "if (data.id_customer) {",
+              "  setVar('id_customer', String(data.id_customer));",
+              "}",
+              "if (data.token) {",
+              "  if (data.token.access) setVar('access_token', data.token.access);",
+              "  if (data.token.refresh) setVar('refresh_token', data.token.refresh);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fiscal_id\": \"{{fiscal_id}}\",\n  \"password\": \"{{password}}\",\n  \"captcha_input_value\": \"{{captcha_input_value}}\",\n  \"captcha_key\": \"{{captcha_key}}\",\n  \"language\": \"fa\",\n  \"app_version\": \"44\",\n  \"channel_type\": \"pwa\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/login-user/",
+          "host": ["{{base_url}}"],
+          "path": ["login-user", ""]
+        }
+      }
+    },
+    {
+      "name": "3. Fetch Subscriptions (Get SID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const setVar = (k, v) => {",
+              "  if (typeof bru !== 'undefined') bru.setVar(k, v);",
+              "  else if (pm.collectionVariables) pm.collectionVariables.set(k, v);",
+              "  else if (pm.environment) pm.environment.set(k, v);",
+              "};",
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('No API error', function () {",
+              "  pm.expect(body.error).to.equal(false);",
+              "});",
+              "const detailsMap = body && body.data && body.data.details ? body.data.details : {};",
+              "const keys = Object.keys(detailsMap);",
+              "if (keys.length > 0 && detailsMap[keys[0]] && detailsMap[keys[0]].subscription_id) {",
+              "  setVar('sid', detailsMap[keys[0]].subscription_id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"subscriber_id\": \"{{id_customer}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/fetch_subscriptions/",
+          "host": ["{{base_url}}"],
+          "path": ["fetch_subscriptions", ""]
+        }
+      }
+    },
+    {
+      "name": "4. Get Subscription Profile Filtered (Remaining Traffic)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('Profile fetched without error', function () {",
+              "  pm.expect(body.error).to.equal(false);",
+              "  pm.expect(body.data && body.data.internet_packages).to.be.an('object');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "selfcareMode", "value": "true", "type": "text" },
+            { "key": "pack", "value": "true", "type": "text" },
+            { "key": "bonus", "value": "true", "type": "text" },
+            { "key": "balance", "value": "true", "type": "text" }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/getSubscriptionProfileFiltered/{{sid}}/",
+          "host": ["{{base_url}}"],
+          "path": ["getSubscriptionProfileFiltered", "{{sid}}", ""]
+        }
+      }
+    },
+    {
+      "name": "5. Refresh Access Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const setVar = (k, v) => {",
+              "  if (typeof bru !== 'undefined') bru.setVar(k, v);",
+              "  else if (pm.collectionVariables) pm.collectionVariables.set(k, v);",
+              "  else if (pm.environment) pm.environment.set(k, v);",
+              "};",
+              "pm.test('Status is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "const data = pm.response.json();",
+              "pm.test('Access token returned', function () {",
+              "  pm.expect(data.access).to.be.a('string');",
+              "});",
+              "if (data.access) {",
+              "  setVar('access_token', data.access);",
+              "}",
+              "if (data.refresh) {",
+              "  setVar('refresh_token', data.refresh);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json, text/plain, */*" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Origin", "value": "https://my.shatelmobile.ir" },
+          { "key": "Referer", "value": "https://my.shatelmobile.ir/" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refresh\": \"{{refresh_token}}\",\n  \"channel_type\": \"pwa\",\n  \"fiscal_id\": \"{{fiscal_id}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/token/refresh/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "token", "refresh", ""]
+        }
+      }
+    }
+  ]
+}

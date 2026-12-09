@@ -1,21 +1,21 @@
 package me.amirkazemzade.netwidget.domain.usecases
 
 import kotlinx.coroutines.flow.Flow
-import me.amirkazemzade.netwidget.domain.models.CaptchaBase64
+import me.amirkazemzade.netwidget.domain.models.CaptchaChallenge
 import me.amirkazemzade.netwidget.domain.models.RequestStatus
 import me.amirkazemzade.netwidget.domain.repositories.AuthRepository
-import me.amirkazemzade.netwidget.domain.repositories.CookieRepository
+import me.amirkazemzade.netwidget.domain.repositories.SessionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "RequestLoginUseCase"
+private const val TAG = "FetchCaptchaUseCase"
 
 @Singleton
 class FetchCaptchaUseCase @Inject constructor(
     private val authRepository: AuthRepository,
-    cookieRepository: CookieRepository,
-) : GeneralUseCase<CaptchaBase64>(cookieRepository, TAG) {
+    sessionRepository: SessionRepository,
+) : GeneralUseCase<CaptchaChallenge>(sessionRepository, TAG) {
 
-    operator fun invoke(): Flow<RequestStatus<CaptchaBase64>> =
-        handleAuthenticatedRequestWithNullableCookie { cookie -> authRepository.getCaptcha(cookie) }
+    operator fun invoke(language: String = "fa"): Flow<RequestStatus<CaptchaChallenge>> =
+        handleFlowRequest { authRepository.getCaptcha(language = language) }
 }
