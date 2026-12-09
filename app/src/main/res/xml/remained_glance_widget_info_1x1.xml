@@ -7,6 +7,7 @@
         android:targetCellHeight="1"
         android:updatePeriodMillis="86400000"
         android:initialLayout="@layout/glance_default_loading_layout"
+        android:previewImage="@drawable/remained_widget_1x1_preview"
         android:resizeMode="none"
         android:configure="me.amirkazemzade.netwidget.WidgetConfigActivity"
         android:widgetFeatures="reconfigurable"/>
